@@ -9,6 +9,7 @@ import {
   copyAssetImage, clearGenTarget, bindGenTarget, syncTargetRefs, nodeLinkedRefs, nodeLinkedText,
 } from './state.js';
 import { openLightbox, openCompare } from './viewer.js';
+import { openCozyclayStudio } from './cozyclay.js';
 
 const CELL_W = 340;
 const GRID_STEP = 368; // node width + 28 gap
@@ -127,6 +128,7 @@ export function initCanvas() {
         <button data-tool="video" title="上传视频节点">${icon('video', 15)}<span>视频</span></button>
         <button data-tool="blank-image" title="添加空白图片节点：点击后在右侧生成，连线到它的图片自动作为参考图">${icon('image', 15)}<span>空白图片</span></button>
         <button data-tool="blank-video" title="添加空白视频节点：点击后在右侧上传/绑定视频">${icon('video', 15)}<span>空白视频</span></button>
+        <button data-tool="cozyclay" title="打开 3D 预演（CozyClay）：在本机启动 3D 编辑器，新标签页打开">${icon('cube', 15)}<span>3D 预演</span></button>
         <span class="tb-sep"></span>
         <button data-tool="undo" title="撤销 (Ctrl+Z)">${icon('retry', 15)}</button>
         <button data-tool="redo" title="重做 (Ctrl+Shift+Z)"><span class="flip-x">${icon('retry', 15)}</span></button>
@@ -245,6 +247,7 @@ function bindEvents() {
     else if (t === 'video') pickFiles('video');
     else if (t === 'blank-image') addBlankNode('image');
     else if (t === 'blank-video') addBlankNode('video');
+    else if (t === 'cozyclay') openCozyclayStudio();
     else if (t === 'undo') undo();
     else if (t === 'redo') redo();
     else if (t === 'zoomin') { const s = viewSize(); zoomAtClientCenter(C.V.k * 1.25); }

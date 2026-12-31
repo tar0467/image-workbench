@@ -12,8 +12,9 @@ const events = require('./lib/events');
 const providers = require('./lib/providers');
 const queue = require('./lib/queue');
 const mock = require('./lib/mock');
-const { inspectImage, inspectVideo, inspectAudio, inspectText } = require('./lib/imagecheck');
-const { HttpError, uid, sha256, normalizeBaseUrl, MIME_BY_EXT, snippet } = require('./lib/util');
+const cozyclay = require('./lib/cozyclay');
+const { importAssetBuffer, validateAssetCategory } = require('./lib/assetimport');
+const { HttpError, uid, normalizeBaseUrl, MIME_BY_EXT, snippet } = require('./lib/util');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -217,9 +218,15 @@ route('PUT', '/api/settings', (ctx) => {
   const b = ctx.body;
   if (b.concurrency != null) d.settings.concurrency = Math.max(1, Math.min(16, Math.round(Number(b.concurrency)) || 1));
   if (b.maxRetries != null) d.settings.maxRetries = Math.max(0, Math.min(10, Math.round(Number(b.maxRetries)) || 0));
+  let cozyPart = '';
+  if (b.cozyclay && typeof b.cozyclay === 'object') {
+    d.settings.cozyclay = Object.assign({}, d.settings.cozyclay || {}, { enabled: b.cozyclay.enabled !== false });
+    if (!d.settings.cozyclay.enabled) cozyclay.shutdown();
+    cozyPart = `，3D 预演${d.settings.cozyclay.enabled ? '开启' : '关闭'}`;
+  }
   store.save();
   events.emit('refresh', { what: 'settings' });
-  store.addLog('info', 'settings', `全局并发 ${d.settings.concurrency}，默认重试 ${d.settings.maxRetries}`);
+  store.addLog('info', 'settings', `全局并发 ${d.settings.concurrency}，默认重试 ${d.settings.maxRetries}${cozyPart}`);
   setImmediate(queue.pump);
   return { settings: d.settings };
 });
@@ -326,6 +333,7 @@ route('DELETE', '/api/projects/:id', (ctx) => {
   d.promptHistory = d.promptHistory.filter((h) => h.projectId !== p.id);
   d.canvases = d.canvases.filter((c) => c.projectId !== p.id);
   d.projects = d.projects.filter((x) => x.id !== p.id);
+  cozyclay.removeProject(p.id);
   store.save();
   events.emit('refresh', { what: 'all' });
   store.addLog('warn', 'project', `删除项目「${p.name}」及其 ${projAssets.length} 个资产（文件已移入 data/trash）`);
@@ -435,12 +443,6 @@ route('GET', '/api/assets', (ctx) => {
   return { assets: list };
 });
 
-function validateAssetCategory(projectId, categoryId, kind) {
-  const category = store.getCategory(projectId, categoryId);
-  if (!category || category.special) throw new HttpError(400, '目标项目中没有该素材目录');
-  if ((category.media === 'video') !== (kind === 'video')) throw new HttpError(400, '素材类型与目标目录不匹配');
-}
-
 function parseDataUrl(dataUrl) {
   const s = String(dataUrl || '');
   const m = /^data:([^;,]*)(?:;charset=[^;,]+)?(;base64)?,([\s\S]*)$/i.exec(s);
@@ -461,38 +463,10 @@ route('POST', '/api/assets/import', async (ctx) => {
   if (!d.projects.some((p) => p.id === projectId)) throw new HttpError(400, '目标项目不存在');
   const buf = parseDataUrl(b.dataUrl);
   if (!buf.length) throw new HttpError(400, '上传内容为空或不是合法的 Base64 数据');
-  const rawName = String(b.filename || 'upload').slice(-255);
-  const baseName = rawName.replace(/\.[^.]+$/, '') || 'upload';
-  const validators = { image: inspectImage, audio: inspectAudio, video: inspectVideo, text: inspectText };
-  if (b.kind && (typeof b.kind !== 'string' || !Object.hasOwn(validators, b.kind))) throw new HttpError(400, '不支持的素材类型');
-  const candidates = b.kind ? [b.kind] : /\.(txt|md)$/i.test(rawName) ? ['text'] : ['image', 'audio', 'video'];
-  let kind, chk;
-  for (kind of candidates) {
-    chk = validators[kind](buf, rawName);
-    if (chk.ok) break;
-  }
-  if (!chk.ok) throw new HttpError(400, `文件校验失败：${chk.error}`);
-  const category = b.category || (kind === 'video' ? 'video' : 'char');
-  validateAssetCategory(projectId, category, kind);
-  const id = uid('a');
-  const filename = `${id}.${chk.ext}`;
-  const relPath = store.writeAssetFile(projectId, filename, buf, kind);
-  const asset = {
-    id, projectId, category, kind, title: baseName.slice(0, 80), filename, relPath,
-    mime: chk.mime, ext: chk.ext, bytes: buf.length, width: chk.width ?? null, height: chk.height ?? null, sha256: sha256(buf),
-    validation: { format: chk.format || chk.ext, verified: chk.verified, warnings: chk.warnings || ['已校验文件头'], checkedAt: Date.now() },
-    ...(kind === 'text' ? { text: chk.text } : {}),
-    source: 'upload', origin: 'upload', originUrl: null, originalName: rawName,
-    prompt: '', negativePrompt: '', revisedPrompt: null,
-    providerId: null, providerName: null, model: null, mode: null, params: null,
-    cost: null, costSource: null, currency: 'USD', durationMs: null, callDurationMs: null,
-    taskId: null, batchId: null, createdAt: Date.now(), placedCanvasId: null,
-  };
-  const labels = { image: '图片', video: '视频', audio: '音频', text: '文本' };
-  d.assets.push(asset);
-  store.save();
-  events.emit('asset', asset);
-  store.addLog('info', 'asset', `导入${labels[kind]} ${asset.filename}（${(buf.length / 1024).toFixed(1)}KB，校验通过）`);
+  const asset = importAssetBuffer({
+    projectId, buf, rawName: b.filename || 'upload', kindHint: b.kind || null,
+    category: b.category || null, source: 'upload', origin: 'upload',
+  });
   return { asset };
 });
 
@@ -584,6 +558,42 @@ route('DELETE', '/api/history/:id', (ctx) => {
 route('GET', '/api/logs', (ctx) => {
   const limit = Math.max(1, Math.min(500, Number(ctx.query.limit) || 100));
   return { logs: store.getDb().logs.slice(-limit) };
+});
+
+/* ---------- 3D 预演（CozyClay 外挂，可选） ---------- */
+function cozyProjectId(raw) {
+  const d = store.getDb();
+  const pid = raw || (d.projects[0] && d.projects[0].id);
+  if (!d.projects.some((p) => p.id === pid)) throw new HttpError(404, '项目不存在');
+  return pid;
+}
+
+route('GET', '/api/cozyclay/status', (ctx) => cozyclay.status(cozyProjectId(ctx.query.projectId)));
+
+route('POST', '/api/cozyclay/open', async (ctx) => {
+  const pid = cozyProjectId(ctx.body && ctx.body.projectId);
+  return cozyclay.start(pid);
+});
+
+route('POST', '/api/cozyclay/import-export', async (ctx) => {
+  const pid = cozyProjectId(ctx.body && ctx.body.projectId);
+  const category = ctx.body && ctx.body.category ? String(ctx.body.category) : null;
+  return cozyclay.importLatestExport({ projectId: pid, category });
+});
+
+route('POST', '/api/cozyclay/capture', async (ctx) => {
+  const pid = cozyProjectId(ctx.body && ctx.body.projectId);
+  const rawFrame = ctx.body ? ctx.body.frame : null;
+  const frame = rawFrame === null || rawFrame === undefined || rawFrame === '' ? null : Math.max(0, Math.round(Number(rawFrame)));
+  if (frame !== null && !Number.isFinite(frame)) throw new HttpError(400, 'frame 必须是非负整数');
+  const category = ctx.body && ctx.body.category ? String(ctx.body.category) : null;
+  return cozyclay.captureFrame({ projectId: pid, frame, category });
+});
+
+route('GET', '/api/cozyclay/exports', (ctx) => {
+  const pid = cozyProjectId(ctx.query.projectId);
+  const info = cozyclay.status(pid);
+  return { latestExport: info.latestExport, sceneDir: info.sceneDir };
 });
 
 /* ---------- mock provider endpoints ---------- */
@@ -704,6 +714,7 @@ server.on('error', (e) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   store.init(DATA_DIR);
+  cozyclay.init(DATA_DIR);
   queue.recover();
   const d = store.getDb();
   const addr = server.address();
@@ -718,6 +729,7 @@ server.listen(PORT, '127.0.0.1', () => {
 });
 
 function shutdown() {
+  try { cozyclay.shutdown(); } catch (e) { /* ignore */ }
   try { store.flush(); } catch (e) { /* ignore */ }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 800).unref();

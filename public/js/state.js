@@ -4,7 +4,7 @@ import { toast, readFileAsDataURL } from './util.js';
 /* ------------------------------ state ------------------------------ */
 export const S = {
   ready: false,
-  settings: { concurrency: 2, maxRetries: 1 },
+  settings: { concurrency: 2, maxRetries: 1, cozyclay: { enabled: true } },
   providers: [],
   projects: [],
   baseCategories: [], categoriesByProject: {},

@@ -199,6 +199,12 @@ export function openSettingsModal(initialTab = 'providers', opts = {}) {
         <button class="btn primary" data-act="save-general">${icon('save', 14)} 保存通用设置</button>
       </div>
       <div class="set-card">
+        <div class="set-card-title">3D 预演（CozyClay，可选外挂）</div>
+        <label class="cozy-toggle"><input type="checkbox" id="setCozyclay" ${!s.cozyclay || s.cozyclay.enabled !== false ? 'checked' : ''}> 启用 3D 预演入口</label>
+        <div class="hint" style="line-height:1.75">在画布工具栏、空白视频节点面板、「视频素材」与「分镜图片」页打开 CozyClay 3D 预演编辑器。CozyClay 不随工作台分发，首次使用会通过 npx 从 npm 下载 <code>cozyclay@4</code>（约 4MB，需联网；Node ≥ 22.19，仅支持 Chrome / Edge）。<br>
+        场景文件保存在 <code>data/cozyclay/&lt;项目ID&gt;/scene/content.js</code>，导出的 MP4 落在 <code>scene/exports/</code>，可通过「导入最近导出」接入视频素材；「截当前帧」会存入「分镜图片」。启动时已为本次进程关闭 CozyClay 遥测。CozyClay 以 AGPL-3.0 作为独立程序运行，工作台不打包其源码。关闭开关会立即结束正在运行的 CozyClay 进程。</div>
+      </div>
+      <div class="set-card">
         <div class="set-card-title">存储与安全</div>
         <div class="info-grid">
           <div><span>数据目录</span><code>${esc(srv.dataDir || 'data')}</code></div>
@@ -436,11 +442,13 @@ export function openSettingsModal(initialTab = 'providers', opts = {}) {
   async function saveGeneral() {
     const conc = clamp(Math.round(Number(modal.box.querySelector('#setConc').value) || 2), 1, 16);
     const retries = clamp(Math.round(Number(modal.box.querySelector('#setRetries').value) || 0), 0, 10);
+    const cozyEl = modal.box.querySelector('#setCozyclay');
+    const cozy = cozyEl ? !!cozyEl.checked : true;
     try {
-      const res = await api('/api/settings', { method: 'PUT', body: { concurrency: conc, maxRetries: retries } });
+      const res = await api('/api/settings', { method: 'PUT', body: { concurrency: conc, maxRetries: retries, cozyclay: { enabled: cozy } } });
       S.settings = res.settings;
       emit('panel'); emit('settings');
-      toast(`已保存：全局并发 ${conc}，模拟重试 ${retries} 次`, 'ok');
+      toast(`已保存：全局并发 ${conc}，模拟重试 ${retries} 次，3D 预演已${cozy ? '开启' : '关闭'}`, 'ok');
     } catch (e) { toast('保存失败：' + e.message, 'error'); }
   }
 

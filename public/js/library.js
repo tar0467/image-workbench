@@ -8,6 +8,7 @@ import {
   clearPromptHistory,
 } from './state.js';
 import { openLightbox, openCompare, toggleCompare, clearCompare } from './viewer.js';
+import { cozyclayEnabled, importCozyclayExport, captureCozyclayFrame } from './cozyclay.js';
 
 const ui = { expanded: new Set(), collapsedFolders: new Set(), selMode: false, sel: new Set() };
 
@@ -130,6 +131,7 @@ export function initLibrary() {
   // ---- reactive refresh ----
   const refreshSide = debounce(() => { renderSidebar(); renderStorage(); }, 40);
   on('bootstrap', () => { ui.expanded.add(S.projectId); renderAll(); });
+  on('settings', () => { if (S.view.type === 'category') renderLibrary(); });
   on('project', () => { ui.expanded.add(S.projectId); renderAll(); });
   on('view', () => { ui.selMode = false; ui.sel.clear(); renderMainView(); renderSidebar(); });
   on('canvases', () => { renderSidebar(); renderCompareTray(); });
@@ -548,6 +550,8 @@ function renderLibrary() {
       <div class="lib-desc">${esc(CAT_DESC[cat.id] || (kind === 'video' ? '视频素材' : '图片、音频和文本素材'))}${proj ? ` <span class="dim">· 项目「${esc(proj.name)}」</span>` : ''}</div>
       <div class="lib-actions">
         ${importButtons(kind)}
+        ${kind === 'video' && cozyclayEnabled() ? `<button class="btn ghost" data-lib="cozy-import" title="把 CozyClay 最新导出的 MP4 导入到「${esc(cat.name)}」">${icon('cube', 15)} 导入 3D 预演</button>` : ''}
+        ${cat.id === 'storyboard' && kind !== 'video' && cozyclayEnabled() ? `<button class="btn ghost" data-lib="cozy-capture" title="把 CozyClay 编辑器当前画面截到「${esc(cat.name)}」">${icon('cube', 15)} 截 3D 预演帧</button>` : ''}
         ${items.length ? `<button class="btn ghost ${ui.selMode ? 'on' : ''}" data-lib="sel-mode" title="批量选择并移动到其它目录">${icon('check', 15)} ${ui.selMode ? '退出批量' : '批量移动'}</button>` : ''}
         ${kind === 'mixed' ? `<button class="btn ghost" data-lib="gen" title="回到画布并打开生成面板">${icon('sparkles', 15)} 去生成</button>` : ''}
       </div>
@@ -573,7 +577,7 @@ function cardHTML(a) {
         ? `<video src="${assetUrl(a)}" muted preload="metadata" playsinline></video><span class="play-badge">${icon('play', 18)}</span>`
         : isImage ? `<img src="${assetUrl(a)}" loading="lazy" draggable="false" alt="">`
         : `<div class="file-art ${a.kind}">${icon(a.kind, 44)}<span>${esc((a.originalName || a.filename || '').split('.').pop().toUpperCase())}</span></div>`}
-      ${a.source === 'generated' ? `<span class="card-badge gen" title="模型生成 · 已校验落盘">${icon('sparkles', 11)} ${esc(a.mode === 'i2i' ? '图生图' : '文生图')}</span>` : `<span class="card-badge">导入</span>`}
+      ${a.source === 'generated' ? `<span class="card-badge gen" title="模型生成 · 已校验落盘">${icon('sparkles', 11)} ${esc(a.mode === 'i2i' ? '图生图' : '文生图')}</span>` : `<span class="card-badge">${a.origin === 'cozyclay' ? '3D 预演' : '导入'}</span>`}
       <div class="card-hover">
         ${isImage ? `<button class="chip-btn" data-act="cmp" title="${inCompare ? '移出对比' : '加入并排对比'}">${icon('columns', 14)} ${inCompare ? '移出对比' : '对比'}</button>` : ''}
         ${a.source === 'generated' ? `<button class="chip-btn" data-act="reuse" title="复用提示词、模型与参数">${icon('refresh', 14)} 复用</button>` : ''}
@@ -652,6 +656,14 @@ async function onLibraryClick(e) {
     else if (act === 'sel-move') {
       const sel = $('#batchTarget');
       if (sel && sel.value) await batchMoveSelected(sel.value);
+    }
+    else if (act === 'cozy-import') {
+      libBtn.disabled = true;
+      try { await importCozyclayExport({ category: S.view.category }); } finally { libBtn.disabled = false; }
+    }
+    else if (act === 'cozy-capture') {
+      libBtn.disabled = true;
+      try { await captureCozyclayFrame({ category: S.view.category }); } finally { libBtn.disabled = false; }
     }
     return;
   }

@@ -9,6 +9,7 @@ import {
 } from './state.js';
 import { openLightbox, openCompare, openAssetPicker } from './viewer.js';
 import { getViewportCenterWorld, findFreeSpot, bindNodeAsset, setNodePrompt } from './canvas.js';
+import { cozyclayEnabled, openCozyclayStudio, importCozyclayExport, captureCozyclayFrame } from './cozyclay.js';
 import { openSettingsModal, quickPullModels } from './settings.js';
 
 const E = {};
@@ -253,6 +254,7 @@ function bindBus() {
   });
   on('project', () => { normalizePanel(); refreshGenUI(); renderHistList(); });
   on('panel', () => refreshGenUI());
+  on('settings', () => refreshGenUI());
   on('tab', () => applyTab());
   on('panel-target', () => refreshGenUI());
   on('canvas', () => refreshGenUI());
@@ -325,7 +327,11 @@ function renderNodePanel(node) {
     <div class="np-acts">
       <button class="btn primary sm" data-np="upload">${icon('upload', 14)} 上传视频到此节点</button>
       <button class="btn sm" data-np="pick">${icon('layers', 14)} 选择已有视频</button>
+      ${cozyclayEnabled() ? `<button class="btn sm" data-np="cozy-open" title="打开 CozyClay 3D 预演（新标签页）">${icon('cube', 14)} 3D 预演</button>
+      <button class="btn sm" data-np="cozy-import" title="把 CozyClay 最新导出的 MP4 导入并绑定到此节点">${icon('download', 14)} 导入最近导出</button>
+      <button class="btn ghost sm" data-np="cozy-capture" title="把 CozyClay 编辑器当前画面截到「分镜图片」">${icon('image', 14)} 截当前帧</button>` : ''}
     </div>
+    ${cozyclayEnabled() ? `<div class="np-hint">${icon('cube', 12)} 在 CozyClay 里摆好镜头后：File › Export 导出 MP4 → 回来点「导入最近导出」；也可把当前画面截帧存入「分镜图片」。首次打开会通过 npx 下载 CozyClay（需 Chrome/Edge）。</div>` : ''}
     <div class="field">
       <div class="field-head"><label>镜头说明 / 提示词</label><span class="hint">记录在节点上</span></div>
       <textarea class="input textarea" rows="3" data-np-prompt placeholder="描述这个镜头想生成的画面、运镜与风格…">${esc(node.prompt || '')}</textarea>
@@ -372,6 +378,20 @@ async function onNodePanelClick(e) {
       title: '选择已有视频', filter: 'video', multiple: false,
       onPick: (assets) => { if (assets[0]) bindNodeAsset(node.id, assets[0].id); },
     });
+    return;
+  }
+  if (act === 'cozy-open') { await openCozyclayStudio(); return; }
+  if (act === 'cozy-import') {
+    btn.disabled = true;
+    try {
+      const res = await importCozyclayExport({ category: 'video', silent: true });
+      if (res && res.asset) bindNodeAsset(node.id, res.asset.id);
+    } finally { btn.disabled = false; }
+    return;
+  }
+  if (act === 'cozy-capture') {
+    btn.disabled = true;
+    try { await captureCozyclayFrame({}); } finally { btn.disabled = false; }
   }
 }
 

@@ -309,7 +309,7 @@ export function openLightbox(assetId, opts = {}) {
         </div>
         <div class="lb-badges">
           ${validationBadge(a)}
-          <span class="badge">${a.source === 'generated' ? `生成 · ${a.origin === 'base64' ? 'Base64' : 'URL 下载'}` : `导入 · ${a.origin === 'upload' ? '本地文件' : a.origin}`}</span>
+          <span class="badge">${a.source === 'generated' ? `生成 · ${a.origin === 'base64' ? 'Base64' : 'URL 下载'}` : `导入 · ${a.origin === 'upload' ? '本地文件' : a.origin === 'cozyclay' ? 'CozyClay 3D 预演' : a.origin}`}</span>
           ${!isImg ? `<span class="badge">${label}</span>` : ''}
           ${isImg ? `<span class="badge">${fmtSize(a.width, a.height)}</span>` : ''}
         </div>

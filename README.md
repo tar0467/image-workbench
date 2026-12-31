@@ -2,6 +2,7 @@
 
 一个**零 npm 依赖**的本地 AI 图片创作工作台：无限画布 + 多模型生成队列 + 可自定义的资产库 + 原图自动落盘校验。
 服务端只依赖 Node.js 22 自带能力（`http` / `fetch` / `FormData` / `zlib` / `crypto`），前端是无构建步骤的原生 ES Module。
+核心保持零依赖；另有一个**可选的 3D 预演外挂**（CozyClay）：不随仓库分发，首次使用时通过 `npx` 以独立进程运行，可在设置里一键关闭（见 ⑤）。
 
 ```
 ┌──────────── 无限画布 ─────────────┬── 生成面板 ──┐
@@ -139,6 +140,26 @@ Windows 下也可以双击 `start.bat`（自动打开浏览器）。
 - 删除素材 = 记录移除 + 原文件移入 `data/trash/`，可手动找回。
 - 支持格式：PNG / JPEG / WebP / GIF / BMP / AVIF / HEIC（后两者仅文件头校验；若接口返回此时会以警告形式标注）。
 
+### ⑤ 3D 预演（CozyClay，可选外挂）
+
+把开源的 3D 预演工具 [CozyClay](https://github.com/HaD0Yun/CozyClay)（AGPL-3.0-or-later）接到工作台里，用来给视频模型搭场景、摆角色、定机位和镜头，导出参考 MP4 或截帧回资产库。**CozyClay 不随工作台分发、不打包其源码**，由服务端以 `npx cozyclay@4` 作为独立本地进程启动，每个项目一个场景：
+
+```
+data/cozyclay/<项目ID>/scene/content.js    场景模块（不存在时由 cozyclay scene init 生成）
+data/cozyclay/<项目ID>/scene/exports/*.mp4 在 CozyClay 里导出的成片
+```
+
+- **打开 3D 预演**：画布工具栏点「3D 预演」（或空白视频节点面板里的同名按钮）。服务端会准备当前项目场景、分配空闲端口、启动 `CozyClay Studio`（`--no-open --no-star --no-update-check`，读取就绪 JSON，并向该进程传入 `COZYCLAY_TELEMETRY=0` 关闭遥测），然后在新标签页打开编辑器。编辑器有 `frame-ancestors 'self'` 的 CSP 且只接受自身端口的 Host，所以不做 iframe 内嵌，独立标签页体验更稳。
+- **导入最近导出**：在 CozyClay 里 File › Export 导出 MP4 后，回到工作台点「导入最近导出」：
+  - 空白视频节点面板里点：导入为「视频素材」后会直接绑定到当前空白视频节点（节点未被占用时）；
+  - 「视频素材」分类页点「导入 3D 预演」：导入到当前视频目录；
+  - 按导出文件（文件名 + 大小 + 修改时间）去重，同一条导出不会重复入库。
+- **截当前帧**：空白视频节点面板的「截当前帧」或「分镜图片」页的「截 3D 预演帧」，会调用 `cozyclay scene capture` 让**已打开的 CozyClay 标签页**把当前播放头画面导出为 JPEG，校验后存入「分镜图片」（可作后续图生图参考）。
+- **开关与清理**：设置 →「通用与存储」→「3D 预演（CozyClay，可选外挂）」总开关。关闭后，画布/右侧面板/资产库入口会隐藏，并立即结束正在运行的 CozyClay 进程；删除项目会同时结束其进程并移除 `data/cozyclay/<项目ID>/`。工作台正常退出（Ctrl+C / SIGTERM）也会结束所有由其启动的 CozyClay 进程。
+- **环境要求**：Node ≥ 22.19（工作台本身要求 ≥ 22，当前开发机 22.23.4 满足）、npm/npx 可用、Chrome / Edge 等 Chromium 浏览器。首次打开需联网让 npx 下载 `cozyclay@4`（4.0.2 约 4.15MB、67 个文件、无运行时依赖），之后走 npm 缓存。
+- **限制与注意**：CozyClay 4.x 的 MP4 导出和截帧都由浏览器里的编辑器完成，**对应的 CozyClay 标签页必须保持打开**，导出耗时约等于片长；服务端只负责拉起进程、读写项目场景目录和搬运产物。`scene/content.js` 是可执行的 Three.js 模块，只打开自己项目里可信的场景；工作台服务端不会执行场景代码。
+- **许可**：CozyClay 以 AGPL-3.0-or-later 作为独立程序运行；工作台通过进程参数、本地文件和 CLI 与之交互，不包含其源码，工作台自身仍按 MIT 发布。
+
 ---
 
 ## 三、API 对接说明
@@ -172,10 +193,12 @@ image-workbench/
 │   ├── png.js               零依赖 PNG 编码器 + 演示出图渲染器
 │   ├── mock.js              本地演示服务商（OpenAI 兼容形状）
 │   ├── vault.js             API Key 加密（Windows 当前用户 DPAPI）
+│   ├── cozyclay.js          可选 3D 预演外挂：CozyClay 进程管理、导出导入、截帧
+│   ├── assetimport.js       素材校验与落盘导入（上传 / 预演导出 / 截帧）
 │   ├── events.js            SSE 广播
 │   ├── crc32.js / util.js   工具
 ├── public/                  前端（index.html + styles.css + js/*.js，无构建）
-├── test/e2e.mjs             后端 + 校验器端到端测试（85 项断言）
+├── test/e2e.mjs             后端 + 校验器端到端测试（95 项断言）
 ├── test/offline.test.mjs    离线单测：尺寸策略、防重复计费、重启不重放、DPAPI（5 项）
 ├── test/ui-flow.mjs         可选：真实浏览器端到端测试（Playwright 协议 + 本机 Chrome）
 ├── test-assets/             测试用样例图片
@@ -183,6 +206,8 @@ image-workbench/
     ├── db.json              项目/画布/服务商（密钥为 DPAPI 密文）/资产索引/任务/提示词历史/日志
     ├── files/originals/<项目ID>/<资产ID>.<ext>
     ├── files/videos/<资产ID>.<ext>
+    ├── cozyclay/<项目ID>/scene/content.js   （可选）3D 预演场景，由 CozyClay 管理
+    ├── cozyclay/<项目ID>/scene/exports/     （可选）CozyClay 导出的 MP4
     └── trash/               已删除素材的文件（可手动找回）
 ```
 
@@ -191,12 +216,12 @@ image-workbench/
 ## 五、测试
 
 ```bash
-npm test              # 后端 e2e：校验器单测 + API + 队列/重试/并发 + SSE + 重启持久化（85 项）
+npm test              # 后端 e2e：校验器单测 + API + 队列/重试/并发 + SSE + 重启持久化（95 项）
 npm run test:offline  # 离线单测：尺寸策略、重复计费拦截、重启不重放、DPAPI 迁移（5 项，无需启动服务）
 npm run test:ui       # 可选：浏览器端到端（需本机 Chrome/Edge，并用 npm i -D playwright-core）
 ```
 
-`npm test` 覆盖的要点：PNG 篡改/截断/伪造头、JPEG 缺 EOI、WebP 截断、GIF 缺结束标记、Base64/DataURL 解码、模型拉取与 Base URL 规范化、参数校验、多模型并排、Base64 与 URL 两种返回、落盘文件 SHA-256 一致、费用（接口返回 / 缺失不编造）、演示服务商 403/503 自动重试、手动重试、损坏图片与坏 URL 的失败路径、排队取消、图生图多参考图、并发上限、导入/归档/删除（回收站）、画布保存、SSE、重启后数据与文件仍在。
+`npm test` 覆盖的要点：PNG 篡改/截断/伪造头、JPEG 缺 EOI、WebP 截断、GIF 缺结束标记、Base64/DataURL 解码、模型拉取与 Base URL 规范化、参数校验、多模型并排、Base64 与 URL 两种返回、落盘文件 SHA-256 一致、费用（接口返回 / 缺失不编造）、演示服务商 403/503 自动重试、手动重试、损坏图片与坏 URL 的失败路径、排队取消、图生图多参考图、并发上限、导入/归档/删除（回收站）、3D 预演桥接（开关状态、未启动截帧提示、无导出提示、导出 MP4 导入视频素材、去重、目录类型校验）、画布保存、SSE、重启后数据与文件仍在。
 
 `npm run test:ui` 覆盖：首次接入 → 演示服务商 → 多模型生成上画布 → 缩放/平移 → 添加文本节点 → 端口拖拽连线 → 沿连线图生图 → 框选批量生成 → 多选并排对比（同步缩放）→ 原图预览 + 局部放大镜 + 复用参数 → 资产库/对比托盘/改分类 → 提示词历史复用 → 设置里新建服务商与 URL 规范化 → 刷新持久化 → 上传导入 → 失败任务 UI 重试/日志 → 新建/删除画布 → 撤销重做。
 
@@ -213,6 +238,8 @@ npm run test:ui       # 可选：浏览器端到端（需本机 Chrome/Edge，�
 - 画布、目录、任务等数据以单个 JSON 保存，适合单画布数千节点以内；没有多人实时协作。
 - 演示服务商只用于走通流程，图片是程序生成的海报式测试图，不代表真实模型质量。
 - 生成结果回填空白节点只在节点仍为空白时生效：若生成期间节点已被手动绑定素材或删除，结果会按普通结果排到画布上。
+- 3D 预演是可选的 CozyClay 外挂（AGPL-3.0，不随仓库分发）：首次使用需联网经 npx 下载 `cozyclay@4`，要求 Node ≥ 22.19 与 Chrome/Edge；受 CozyClay 的 CSP 限制不能在面板内嵌，导出 MP4 与截帧都必须保持 CozyClay 标签页打开。若工作台服务被强制结束（非正常退出），CozyClay 子进程可能残留，可在任务管理器结束对应的 node 进程。
+- `data/cozyclay/<项目ID>/scene/content.js` 是可执行的场景模块，只应打开自己项目生成的可信场景。
 
 ## 七、快捷键
 

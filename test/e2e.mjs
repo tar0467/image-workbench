@@ -329,6 +329,37 @@ async function main() {
   r = await api('POST', '/api/assets/import', { projectId, filename: 'bad.exe', dataUrl: 'data:application/octet-stream;base64,' + Buffer.from('MZ\x90\x00 definitely not media').toString('base64') });
   ok(r.status === 400, '非媒体文件导入 → 400');
 
+  section('3D 预演（CozyClay 外挂桥接）');
+  r = await api('GET', `/api/cozyclay/status?projectId=${projectId}`);
+  ok(r.status === 200 && r.json.enabled === true && r.json.running === false && r.json.sceneDir.includes('cozyclay') && r.json.sceneDir.includes(projectId), '3D 预演默认开启、未启动且按项目分目录');
+  r = await api('GET', '/api/cozyclay/status?projectId=missing-project');
+  ok(r.status === 404, '3D 预演状态查询不存在的项目 → 404');
+  r = await api('POST', '/api/cozyclay/import-export', { projectId });
+  ok(r.status === 404 && /还没有找到 3D 预演导出/.test(r.json.error.message), '没有导出时导入 → 404 提示');
+  r = await api('POST', '/api/cozyclay/capture', { projectId });
+  ok(r.status === 409 && /请先点击「3D 预演」/.test(r.json.error.message), '未启动编辑器时截帧 → 409 提示');
+  await api('PUT', '/api/settings', { cozyclay: { enabled: false } });
+  r = await api('POST', '/api/cozyclay/open', { projectId });
+  ok(r.status === 400 && /已.*关闭/.test(r.json.error.message), '关闭 3D 预演开关后禁止启动');
+  r = await api('GET', `/api/cozyclay/status?projectId=${projectId}`);
+  ok(r.json.enabled === false, '状态接口反映 3D 预演开关为关闭');
+  await api('PUT', '/api/settings', { cozyclay: { enabled: true } });
+
+  const cozyExports = path.join(DATA, 'cozyclay', projectId, 'scene', 'exports');
+  fs.mkdirSync(cozyExports, { recursive: true });
+  const cozyMp4 = Buffer.alloc(64);
+  cozyMp4.writeUInt32BE(24, 0); cozyMp4.write('ftypisom', 4, 'latin1');
+  fs.writeFileSync(path.join(cozyExports, 'export-test-0001.mp4'), cozyMp4);
+  r = await api('POST', '/api/cozyclay/import-export', { projectId });
+  ok(r.status === 200 && r.json.existed === false && r.json.asset.kind === 'video' && r.json.asset.category === 'video' && r.json.asset.origin === 'cozyclay' && r.json.asset.cozyclay && r.json.asset.cozyclay.file === 'export-test-0001.mp4', '导入 CozyClay 导出 MP4 → 视频素材', r.json.error && r.json.error.message);
+  const cozyAssetId = r.json.asset && r.json.asset.id;
+  r = await api('POST', '/api/cozyclay/import-export', { projectId });
+  ok(r.status === 200 && r.json.existed === true && r.json.asset.id === cozyAssetId, '同一导出重复导入 → 去重返回已有资产');
+  const cozyCount = (await api('GET', '/api/bootstrap')).json.assets.filter((a) => a.origin === 'cozyclay').length;
+  ok(cozyCount === 1, '去重后只新增 1 个 3D 预演资产', cozyCount);
+  r = await api('POST', '/api/cozyclay/import-export', { projectId, category: 'char' });
+  ok(r.status === 400 && /不匹配/.test(r.json.error.message), '3D 预演导出视频不能导入图片目录');
+
   // canvas save/load
   const nodes = [{ id: 'n_text1', type: 'text', x: 10, y: 20, w: 320, h: 180, text: '月光下的兔族少年' }, { id: 'n_' + donePro.results[0], type: 'image', assetId: donePro.results[0], x: 380, y: 20, w: 340, h: 340 }];
   const edges = [{ id: 'e_1', from: 'n_text1', to: 'n_' + donePro.results[0] }];
