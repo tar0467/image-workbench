@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>画布工坊 · 本地图片工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23161820'/%3E%3Cpath d='M7 22l6-8 4 5 3-4 5 7z' fill='%23ff7a45'/%3E%3Ccircle cx='22' cy='10' r='2.6' fill='%23ffd166'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/refroles-resolution.css">
+</head>
+<body>
+<div id="app">
+  <!-- ======================= Top bar ======================= -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 32 32" width="22" height="22"><rect width="32" height="32" rx="8" fill="#1d2029"/><path d="M6 23l6.5-9 4.2 5.4L20 15l6 8z" fill="#ff7a45"/><circle cx="22.5" cy="9.5" r="2.6" fill="#ffd166"/></svg>
+      </span>
+      <span class="brand-name">画布工坊</span>
+      <span class="brand-sub">本地图片工作台</span>
+    </div>
+    <div class="top-crumbs">
+      <button class="crumb-project" id="topProjectBtn" title="项目设置"><span data-icon="folder"></span><span id="topProjectName">—</span><span data-icon="chevron-down" class="dim"></span></button>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-view" id="topCrumb">画布</span>
+    </div>
+    <div class="top-right">
+      <button class="top-stat hidden" id="topStats" title="查看任务队列"></button>
+      <button class="btn ghost sm" id="btnOpenSettings"><span data-icon="sliders"></span>设置</button>
+    </div>
+  </header>
+
+  <div id="appBody">
+    <!-- ======================= Sidebar ======================= -->
+    <aside id="sidebar">
+      <div class="sb-head">
+        <span class="sb-title">我的项目</span>
+        <button class="icon-btn" id="btnNewProject" title="新建项目" data-icon="plus"></button>
+      </div>
+      <div class="sb-tree" id="projectTree"></div>
+      <div class="sb-foot" id="sbStorage"></div>
+    </aside>
+
+    <!-- ======================= Main area ======================= -->
+    <main id="mainArea">
+      <div id="canvasView" class="canvas-view"></div>
+      <div id="libraryView" class="lib-view hidden"></div>
+      <div id="historyView" class="hist-view hidden"></div>
+      <div id="compareTray" class="compare-tray hidden"></div>
+    </main>
+
+    <!-- ======================= Right panel ======================= -->
+    <aside id="rightPanel">
+      <div class="rp-tabs" id="rpTabs">
+        <button class="rp-tab active" data-tab="gen">生成</button>
+        <button class="rp-tab" data-tab="tasks">任务<span class="tab-badge hidden" id="taskBadge"></span></button>
+        <button class="rp-tab" data-tab="history">历史</button>
+      </div>
+
+      <!-- ---------- generate tab ---------- -->
+      <section class="rp-body" id="tab-gen">
+        <div id="genNodePanel" class="node-panel hidden"></div>
+        <div id="genTargetBar" class="gen-target hidden"></div>
+        <div class="onboard hidden" id="genOnboard">
+          <div class="onboard-ico" data-icon="plug"></div>
+          <h3>先接入一个生图 API</h3>
+          <p>兼容任意 OpenAI 风格 Images API：<code>/models</code>、<code>/images/generations</code>、<code>/images/edits</code>。先填写 Base URL 与 API Key，再一键拉取模型。</p>
+          <button class="btn primary block" id="btnOnboardApi">接入 API 服务商</button>
+          <button class="btn ghost block" id="btnOnboardDemo">先用本地演示服务商（模拟出图）</button>
+        </div>
+
+        <div id="genForm">
+          <div class="field">
+            <div class="field-head"><label>服务商</label><button class="link" id="btnManageProviders">管理 / 添加</button></div>
+            <select id="genProvider" class="input"></select>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label>模型 <span class="hint" id="genModelHint"></span></label><button class="link" id="btnPanelPull">拉取模型</button></div>
+            <div id="genModels" class="chips"></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label>模式</label>
+              <div class="seg" id="genMode"><button data-mode="t2i">文生图</button><button data-mode="i2i">图生图</button></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label>提示词</label><span class="hint">Ctrl + Enter 生成</span></div>
+            <textarea id="genPrompt" class="input textarea" rows="4" placeholder="描述画面：角色、构图、光线、风格…"></textarea>
+            <button class="link tiny" id="btnToggleNeg">+ 负向提示词</button>
+            <textarea id="genNegative" class="input textarea hidden" rows="2" placeholder="不想出现的内容（可选）"></textarea>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label>参考图 <span class="hint" id="genRefCount"></span></label><button class="link" id="btnPickRefs">+ 选择参考图</button></div>
+            <div id="genRefs" class="refs"></div>
+            <div class="hint" id="genRefHint"></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head"><label>比例</label></div>
+            <div id="genRatios" class="chips ratio-chips"></div>
+          </div>
+
+          <div class="field row2">
+            <div>
+              <div class="field-head"><label>分辨率</label></div>
+              <div class="seg" id="genRes"><button data-res="1K">1K</button><button data-res="2K">2K</button></div>
+            </div>
+            <div>
+              <div class="field-head"><label>质量</label></div>
+              <select id="genQuality" class="input">
+                <option value="">不指定</option>
+                <option value="auto">auto</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="standard">standard</option>
+                <option value="hd">hd</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field row2">
+            <div>
+              <div class="field-head"><label>每模型张数</label></div>
+              <div class="stepper">
+                <button id="genNMinus" type="button">−</button><input id="genN" type="number" min="1" max="8" value="1"><button id="genNPlus" type="button">+</button>
+              </div>
+            </div>
+            <div>
+              <div class="field-head"><label>归档到</label></div>
+              <select id="genCategory" class="input"></select>
+            </div>
+          </div>
+
+          <div class="hint" id="requestSummary"></div><div class="size-hint" id="genSizeHint"></div>
+
+          <details class="adv" id="genAdv">
+            <summary>高级：真实生图不自动重发 · 附加字段</summary>
+            <div class="field row2">
+              <div>
+                <div class="field-head"><label>仅模拟任务重试</label></div>
+                <input id="genRetries" type="number" min="0" max="5" class="input" value="1">
+              </div>
+              <div>
+                <div class="field-head"><label>附加请求字段 (JSON)</label></div>
+                <input id="genExtra" class="input mono" placeholder='{"seed": 42}'>
+              </div>
+            </div>
+          </details>
+
+          <button class="btn primary block big" id="btnGenerate"><span id="genBtnLabel">生成</span></button>
+          <div class="gen-note">结果由本地服务接收后<b>立即落盘并校验</b>（不依赖浏览器临时地址），同时出现在画布、任务记录与资产库。</div>
+        </div>
+      </section>
+
+      <!-- ---------- tasks tab ---------- -->
+      <section class="rp-body hidden" id="tab-tasks">
+        <div class="tasks-head">
+          <div class="inline-field">
+            <label>全局并发</label>
+            <input type="number" id="taskConcurrency" class="input tiny" min="1" max="16" value="2">
+          </div>
+          <span class="hint" id="taskQueueHint"></span>
+          <button class="link" id="btnClearFinished">清除已完成</button>
+        </div>
+        <div id="taskList" class="task-list"></div>
+        <details class="global-logs" id="globalLogsBox">
+          <summary>接口与错误日志 <span class="hint" id="globalLogCount"></span></summary>
+          <div id="globalLogsList" class="log-list"></div>
+        </details>
+      </section>
+
+      <!-- ---------- history tab ---------- -->
+      <section class="rp-body hidden" id="tab-history">
+        <div class="hist-head">
+          <input id="histFilter" class="input" placeholder="搜索提示词 / 模型…">
+          <button class="btn ghost sm" id="btnHistClear" title="一键清空当前项目的全部提示词历史">清空全部</button>
+        </div>
+        <div id="histList" class="hist-list"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<input type="file" id="filePickImage" accept="image/*" multiple hidden>
+<input type="file" id="filePickVideo" accept="video/*" multiple hidden>
+<input type="file" id="filePickAudio" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac" multiple hidden>
+<input type="file" id="filePickText" accept=".txt,.md" multiple hidden>
+<div id="toasts"></div>
+<div id="modalRoot"></div>
+
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

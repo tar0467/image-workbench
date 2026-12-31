@@ -1,0 +1,7 @@
+.ref-sortable{cursor:grab}.ref-role{position:absolute;left:4px;right:4px;bottom:4px;height:22px;min-width:0;background:rgba(10,12,18,.78);border:1px solid rgba(255,255,255,.18);border-radius:4px;color:#fff;font-size:11px;padding:2px 4px}.ref-thumb{position:relative}.ref-thumb .ref-rm{z-index:2}.ref-thumb img{display:block}.size-hint .sz-note{margin-top:6px}.seg button[data-res="original"]{font-size:11px}
+#genRefs .ref-thumb{width:98px;height:118px;background:#121722}
+#genRefs .ref-thumb img{height:68px;object-fit:contain}
+.ref-order{position:absolute;bottom:28px;display:flex;width:100%;justify-content:space-around}
+.ref-order button{border:0;border-radius:4px;background:#2a3344;color:#eee;cursor:pointer;width:42px}
+.ref-order button:disabled{opacity:.35;cursor:default}
+.ref-role{width:calc(100% - 8px)}

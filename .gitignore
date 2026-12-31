@@ -1,0 +1,13 @@
+# 本地数据（包含 API Key 密文、原图、生成的素材）——不要上传
+data/
+data-feature-check/
+.devdata-*/
+test/shots/
+node_modules/
+*.tmp
+*.log
+# 任何本地数据库/密钥备份
+*.db.json.broken-*
+db.json
+.env
+.env.*
