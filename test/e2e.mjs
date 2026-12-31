@@ -149,7 +149,7 @@ async function main() {
   section('启动 / 默认项目结构');
   let boot = (await api('GET', '/api/bootstrap')).json;
   ok(boot.projects.length === 1 && boot.projects[0].name === '兔族少年', '默认项目「兔族少年」');
-  ok(JSON.stringify(boot.categories.map((c) => c.name)) === JSON.stringify(['角色设定', '三视图', '表情参考', '服装参考', '动作参考', '场景设计', '分镜图片', '视频素材', '提示词历史']), '资产分类树与需求一致（9 类）');
+  ok(JSON.stringify(boot.categories.map((c) => c.name)) === JSON.stringify(['角色设定', '动作参考', '场景设计', '分镜图片', '视频素材', '提示词历史']), '资产分类树与默认 6 类一致');
   ok(boot.canvases.length === 1 && boot.canvases[0].name === '主画布', '默认画布「主画布」');
   const projectId = boot.projects[0].id;
   const canvasId = boot.canvases[0].id;
@@ -273,13 +273,13 @@ async function main() {
   const refs = [donePro.results[0], donePro.results[1], doneLite.results[0]];
   r = await api('POST', '/api/tasks', {
     projectId, canvasId,
-    jobs: [{ providerId: prov.id, model: 'mock-image-pro', mode: 'i2i', prompt: '保持角色一致的三视图', n: 2, refs, ratio: '3:2', resolution: '1K', size: '1024x768', category: 'turnaround', place: { x: 0, y: 900, cols: 2 } }],
+    jobs: [{ providerId: prov.id, model: 'mock-image-pro', mode: 'i2i', prompt: '保持角色一致的三视图', n: 2, refs, ratio: '3:2', resolution: '1K', size: '1024x768', category: 'char', place: { x: 0, y: 900, cols: 2 } }],
   });
   const tI2i = await waitTask(r.json.tasks[0].id);
   ok(tI2i.status === 'succeeded' && tI2i.mode === 'i2i' && tI2i.references.length === 3 && tI2i.results.length === 2, '图生图：3 张参考图 + 2 张结果成功', { s: tI2i.status, e: tI2i.error });
   all = (await api('GET', '/api/bootstrap')).json;
   const aI2i = all.assets.find((a) => a.id === tI2i.results[0]);
-  ok(aI2i && aI2i.width === 1024 && aI2i.height === 768 && aI2i.category === 'turnaround' && aI2i.mode === 'i2i' && aI2i.cost === 0.025, '图生图资产记录尺寸/归档分类/模式/单张费用', aI2i && { w: aI2i.width, h: aI2i.height, c: aI2i.category, cost: aI2i.cost });
+  ok(aI2i && aI2i.width === 1024 && aI2i.height === 768 && aI2i.category === 'char' && aI2i.mode === 'i2i' && aI2i.cost === 0.025, '图生图资产记录尺寸/归档分类/模式/单张费用', aI2i && { w: aI2i.width, h: aI2i.height, c: aI2i.category, cost: aI2i.cost });
   const h2 = all.promptHistory.find((h) => h.mode === 'i2i');
   ok(h2 && h2.references.length === 3 && h2.mode === 'i2i', '提示词历史保存参考图与模式，可一键复用');
 
@@ -308,8 +308,8 @@ async function main() {
 
   section('导入 / 归档 / 删除 / 画布');
   const impPng = renderMockImage({ width: 320, height: 240, prompt: 'import', seed: 'im' });
-  r = await api('POST', '/api/assets/import', { projectId, filename: '参考图.png', dataUrl: 'data:image/png;base64,' + impPng.toString('base64'), category: 'outfit' });
-  ok(r.status === 200 && r.json.asset.kind === 'image' && r.json.asset.category === 'outfit' && r.json.asset.source === 'upload' && r.json.asset.width === 320, '导入 Base64 图片 → 校验后保存并归类「服装参考」', r.json.asset && r.json.asset.category);
+  r = await api('POST', '/api/assets/import', { projectId, filename: '参考图.png', dataUrl: 'data:image/png;base64,' + impPng.toString('base64'), category: 'char' });
+  ok(r.status === 200 && r.json.asset.kind === 'image' && r.json.asset.category === 'char' && r.json.asset.source === 'upload' && r.json.asset.width === 320, '导入 Base64 图片 → 校验后保存并归类「角色设定」', r.json.asset && r.json.asset.category);
   const impId = r.json.asset.id;
   r = await api('POST', '/api/assets/import', { projectId, filename: 'fake.png', dataUrl: 'data:image/png;base64,' + Buffer.from('not really a png').toString('base64') });
   ok(r.status === 400 && /校验失败/.test(r.json.error.message), '导入伪造图片 → 400 校验失败');
